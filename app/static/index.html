@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque | Limitada Redes</title>
+<style>
+  :root { --tinta:#12303a; --suave:#4d6670; --fundo:#eef3f3; --linha:#cbd8da; --petroleo:#0b5563;
+          --alerta:#8a3b00; --alerta-fundo:#ffe9d1; --erro:#a11212; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--fundo); color:var(--tinta); font:18px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
+  header { background:var(--petroleo); color:#fff; }
+  .largura { max-width:760px; margin:0 auto; padding:16px; }
+  header .largura { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  h1 { font-size:22px; margin:0; } h2 { font-size:22px; margin:0 0 12px; }
+  header small { display:block; font-size:16px; }
+  button, input, select { font:inherit; min-height:48px; border-radius:8px; }
+  button { cursor:pointer; padding:8px 16px; font-weight:600; border:2px solid var(--petroleo); background:#fff; color:var(--petroleo); }
+  button.cheio { background:var(--petroleo); color:#fff; }
+  button:disabled { opacity:.6; cursor:wait; }
+  header button { border-color:#fff; background:transparent; color:#fff; }
+  :focus-visible { outline:3px solid #e08a00; outline-offset:2px; }
+  label { display:block; font-weight:600; margin:14px 0 4px; }
+  input, select { width:100%; padding:8px 12px; border:1px solid #6d858d; background:#fff; color:inherit; }
+  nav { display:flex; gap:8px; margin-bottom:16px; }
+  nav button { flex:1; }
+  nav button[aria-pressed=true] { background:var(--petroleo); color:#fff; }
+  .topo { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+  .topo p { margin:0; }
+  ul { list-style:none; margin:0; padding:0; background:#fff; border:1px solid var(--linha); border-radius:10px; }
+  li { padding:16px; border-top:1px solid var(--linha); } li:first-child { border-top:0; }
+  .linha { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  .nome { font-weight:600; overflow-wrap:anywhere; }
+  .saldo { font-size:26px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .saldo small { font-size:17px; font-weight:400; }
+  .aviso { display:inline-block; background:var(--alerta-fundo); color:var(--alerta); font-weight:600; padding:2px 10px; border-radius:6px; margin-top:4px; }
+  .acoes { display:flex; gap:8px; margin-top:12px; } .acoes button { flex:1; padding:8px; }
+  .detalhe { color:var(--suave); font-size:16px; overflow-wrap:anywhere; }
+  .vazio { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:28px 20px; text-align:center; }
+  .erro { color:var(--erro); font-weight:600; margin:12px 0 0; }
+  dialog { border:0; border-radius:12px; padding:22px; width:min(440px, calc(100vw - 32px)); color:inherit; }
+  dialog::backdrop { background:rgba(10,35,42,.6); }
+  #entrar { max-width:400px; margin:32px auto; background:#fff; padding:24px; border-radius:12px; border:1px solid var(--linha); }
+  #entrar button { width:100%; margin-top:20px; }
+  #recado { position:fixed; left:16px; right:16px; bottom:16px; margin:auto; max-width:440px; background:var(--tinta); color:#fff; padding:14px 18px; border-radius:8px; text-align:center; }
+  #recado:empty { display:none; }
+</style>
+</head>
+<body>
+<header><div class="largura">
+  <h1>Limitada Redes<small id="quem">Controle de estoque</small></h1>
+  <button id="sair" hidden>Sair</button>
+</div></header>
+
+<main class="largura">
+  <form id="entrar" hidden>
+    <h2>Entrar</h2>
+    <label for="login">Usuário</label>
+    <input id="login" autocomplete="username" autocapitalize="none" required>
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password" required>
+    <p class="erro" role="alert" hidden></p>
+    <button class="cheio">Entrar</button>
+  </form>
+
+  <div id="app" hidden>
+    <nav aria-label="Telas">
+      <button id="aba-estoque" aria-pressed="true">Estoque</button>
+      <button id="aba-historico" aria-pressed="false">Histórico</button>
+    </nav>
+    <section id="estoque">
+      <div class="topo"><p id="resumo"></p><button class="cheio" id="novo">Cadastrar material</button></div>
+      <div id="materiais"></div>
+    </section>
+    <section id="historico" hidden><div id="movimentos"></div></section>
+  </div>
+</main>
+
+<dialog id="janela-material" aria-labelledby="titulo-material"><form>
+  <h2 id="titulo-material"></h2>
+  <label for="nome">Nome do material</label>
+  <input id="nome" minlength="2" maxlength="120" required>
+  <label for="unidade">Medido em</label>
+  <select id="unidade">
+    <option value="un">Unidade (un)</option><option value="m">Metro (m)</option>
+    <option value="m²">Metro quadrado (m²)</option><option value="rolo">Rolo</option>
+    <option value="cx">Caixa (cx)</option><option value="pct">Pacote (pct)</option><option value="kg">Quilo (kg)</option>
+  </select>
+  <label for="minimo">Avisar quando chegar em</label>
+  <input id="minimo" inputmode="decimal" required>
+  <p class="erro" role="alert" hidden></p>
+  <div class="acoes"><button type="button" data-fechar>Cancelar</button><button class="cheio">Salvar</button></div>
+</form></dialog>
+
+<dialog id="janela-mover" aria-labelledby="titulo-mover"><form>
+  <h2 id="titulo-mover"></h2>
+  <p class="detalhe" id="saldo-mover"></p>
+  <label for="quantidade" id="rotulo-quantidade"></label>
+  <input id="quantidade" inputmode="decimal" autocomplete="off" required>
+  <label for="observacao">Observação (opcional)</label>
+  <input id="observacao" maxlength="255" autocomplete="off">
+  <p class="erro" role="alert" hidden></p>
+  <div class="acoes"><button type="button" data-fechar>Cancelar</button><button class="cheio" id="confirmar-mover"></button></div>
+</form></dialog>
+
+<div id="recado" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const numero = n => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+let materiais = [], editando = null, movendo = null, tempoRecado;
+
+// Guarda o login no navegador para não pedir a senha toda hora
+const sessao = {
+  ler() { try { return JSON.parse(localStorage.getItem("sessao")); } catch { return null; } },
+  gravar(s) { try { s ? localStorage.setItem("sessao", JSON.stringify(s)) : localStorage.removeItem("sessao"); } catch {} }
+};
+let usuario = sessao.ler();
+
+// Cria um elemento usando textContent, que mostra o texto sem executar nada
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+// Conversa com a API
+async function api(caminho, metodo = "GET", dados) {
+  let resposta;
+  try {
+    resposta = await fetch(caminho, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", ...(usuario && { Authorization: "Bearer " + usuario.token }) },
+      body: dados && JSON.stringify(dados)
+    });
+  } catch { throw new Error("Sem conexão com o sistema. Veja se ele está ligado no computador."); }
+  const corpo = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    if (resposta.status === 401 && usuario) sair();
+    throw new Error(corpo?.erro?.mensagem || "Algo deu errado. Tente de novo.");
+  }
+  return corpo;
+}
+
+// Aceita "2,5" e "2.5"; recusa texto e "1.000", que é ambíguo
+function lerNumero(texto) {
+  const limpo = texto.trim();
+  if (!/^\d+([.,]\d{1,2})?$/.test(limpo)) throw new Error("Digite só o número, por exemplo 10 ou 2,5.");
+  return Number(limpo.replace(",", "."));
+}
+
+function avisar(texto) {
+  $("recado").textContent = texto;
+  clearTimeout(tempoRecado);
+  tempoRecado = setTimeout(() => $("recado").textContent = "", 4000);
+}
+
+// Todo formulário: trava o botão, envia e mostra o erro ali mesmo
+function aoEnviar(form, acao) {
+  form.addEventListener("submit", async evento => {
+    evento.preventDefault();
+    const erro = form.querySelector(".erro"), botao = form.querySelector("button.cheio");
+    erro.hidden = true; botao.disabled = true;
+    try { await acao(); }
+    catch (e) { erro.textContent = e.message; erro.hidden = false; }
+    finally { botao.disabled = false; }
+  });
+}
+
+function abrir(janela) {
+  janela.querySelector(".erro").hidden = true;
+  janela.showModal();
+}
+
+async function carregar() {
+  const [lista, movimentos] = await Promise.all([api("/materiais"), api("/movimentacoes")]);
+  materiais = lista;
+  mostrarMateriais();
+  mostrarHistorico(movimentos);
+}
+
+function mostrarMateriais() {
+  const acabando = materiais.filter(m => m.quantidade_atual <= m.estoque_minimo).length;
+  $("resumo").textContent = !materiais.length ? "" :
+    `${materiais.length} ${materiais.length === 1 ? "material" : "materiais"}` + (acabando ? `, ${acabando} para repor` : ", nada para repor");
+  if (!materiais.length) {
+    $("materiais").replaceChildren(el("p", "vazio", "Nenhum material ainda. Toque em Cadastrar material para começar."));
+    return;
+  }
+  const ul = el("ul");
+  for (const m of materiais) {
+    const li = el("li"), linha = el("div", "linha"), saldo = el("span", "saldo", numero(m.quantidade_atual) + " ");
+    saldo.append(el("small", "", m.unidade_medida));
+    linha.append(el("span", "nome", m.nome), saldo);
+    li.append(linha);
+    if (m.quantidade_atual <= m.estoque_minimo)
+      li.append(el("span", "aviso", m.quantidade_atual === 0 ? "Sem estoque" : `Acabando: mínimo ${numero(m.estoque_minimo)} ${m.unidade_medida}`));
+    const acoes = el("div", "acoes");
+    for (const [texto, acao] of [["Entrada", () => abrirMover(m, "ENTRADA")], ["Saída", () => abrirMover(m, "SAIDA")], ["Editar", () => abrirMaterial(m)]]) {
+      const b = el("button", "", texto);
+      b.setAttribute("aria-label", `${texto}: ${m.nome}`);
+      b.onclick = acao;
+      acoes.append(b);
+    }
+    li.append(acoes); ul.append(li);
+  }
+  $("materiais").replaceChildren(ul);
+}
+
+function mostrarHistorico(movimentos) {
+  if (!movimentos.length) {
+    $("movimentos").replaceChildren(el("p", "vazio", "As entradas e saídas vão aparecer aqui."));
+    return;
+  }
+  const ul = el("ul");
+  for (const m of movimentos) {
+    const li = el("li"), linha = el("div", "linha");
+    const quando = new Date(m.criado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    linha.append(el("span", "nome", m.material),
+      el("strong", "", `${m.tipo === "ENTRADA" ? "Entrada +" : "Saída −"}${numero(m.quantidade)} ${m.unidade_medida}`));
+    li.append(linha, el("div", "detalhe", `${quando}, por ${m.usuario}`));
+    if (m.observacao) li.append(el("div", "detalhe", m.observacao));
+    ul.append(li);
+  }
+  $("movimentos").replaceChildren(ul);
+}
+
+function abrirMaterial(m) {
+  editando = m;
+  $("titulo-material").textContent = m ? "Editar material" : "Cadastrar material";
+  $("nome").value = m ? m.nome : "";
+  $("unidade").value = m ? m.unidade_medida : "un";
+  $("minimo").value = m ? String(m.estoque_minimo).replace(".", ",") : "";
+  abrir($("janela-material"));
+}
+
+function abrirMover(m, tipo) {
+  movendo = { m, tipo };
+  const nome = tipo === "ENTRADA" ? "entrada" : "saída";
+  $("titulo-mover").textContent = `Registrar ${nome}: ${m.nome}`;
+  $("saldo-mover").textContent = `Em estoque agora: ${numero(m.quantidade_atual)} ${m.unidade_medida}`;
+  $("rotulo-quantidade").textContent = `Quantidade (${m.unidade_medida})`;
+  $("confirmar-mover").textContent = `Registrar ${nome}`;
+  $("quantidade").value = $("observacao").value = "";
+  abrir($("janela-mover"));
+}
+
+function mostrarTela() {
+  $("entrar").hidden = !!usuario;
+  $("app").hidden = $("sair").hidden = !usuario;
+  $("quem").textContent = usuario ? `Estoque, usuário ${usuario.nome}` : "Controle de estoque";
+}
+
+function sair() {
+  usuario = null; sessao.gravar(null);
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("senha").value = "";
+  mostrarTela();
+}
+
+function trocarAba(nome) {
+  for (const aba of ["estoque", "historico"]) {
+    $(aba).hidden = aba !== nome;
+    $("aba-" + aba).setAttribute("aria-pressed", aba === nome);
+  }
+}
+
+aoEnviar($("entrar"), async () => {
+  const r = await api("/auth/login", "POST", { login: $("login").value, senha: $("senha").value });
+  usuario = { token: r.access_token, nome: r.nome };
+  sessao.gravar(usuario);
+  await carregar();
+  mostrarTela();
+});
+aoEnviar($("janela-material").querySelector("form"), async () => {
+  const dados = { nome: $("nome").value, unidade_medida: $("unidade").value, estoque_minimo: lerNumero($("minimo").value) };
+  await api("/materiais" + (editando ? "/" + editando.id : ""), editando ? "PUT" : "POST", dados);
+  $("janela-material").close();
+  avisar("Material salvo.");
+  await carregar();
+});
+aoEnviar($("janela-mover").querySelector("form"), async () => {
+  const quantidade = lerNumero($("quantidade").value);
+  if (!quantidade) throw new Error("A quantidade precisa ser maior que zero.");
+  await api("/movimentacoes", "POST", { material_id: movendo.m.id, tipo: movendo.tipo, quantidade, observacao: $("observacao").value });
+  $("janela-mover").close();
+  avisar(movendo.tipo === "ENTRADA" ? "Entrada registrada." : "Saída registrada.");
+  await carregar();
+});
+
+document.querySelectorAll("[data-fechar]").forEach(b => b.onclick = () => b.closest("dialog").close());
+$("novo").onclick = () => abrirMaterial(null);
+$("sair").onclick = sair;
+$("aba-estoque").onclick = () => trocarAba("estoque");
+$("aba-historico").onclick = () => trocarAba("historico");
+
+mostrarTela();
+if (usuario) carregar().catch(e => avisar(e.message));
+</script>
+</body>
+</html>
